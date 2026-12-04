@@ -22,6 +22,6 @@ PackageId: `Novolis.Geopolitics.Trade` (`2026.1.*` on GitHub Packages).
 dotnet add package Novolis.Geopolitics.Trade
 ```
 
-**Prerequisites:** [.NET 10 SDK](https://dotnet.microsoft.com/download) (`net10.0`).
+**Prerequisites:** [.NET 11 SDK](https://dotnet.microsoft.com/download) (`net11.0`).
 
 

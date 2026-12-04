@@ -37,6 +37,6 @@ in its own package. See [docs/layering.md](../../docs/layering.md).
 dotnet add package Novolis.Geopolitics.Simulation
 ```
 
-**Prerequisites:** [.NET 10 SDK](https://dotnet.microsoft.com/download) (`net10.0`).
+**Prerequisites:** [.NET 11 SDK](https://dotnet.microsoft.com/download) (`net11.0`).
 
 
