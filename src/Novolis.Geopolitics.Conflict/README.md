@@ -15,7 +15,7 @@ staging bonuses, and applies province captures directly to `Province.OwnerId`.
 Depends only on Core. Does not decide when wars start or end — see
 `Novolis.Geopolitics.Diplomacy` for `DeclareWar` and peace.
 
-PackageId: `Novolis.Geopolitics.Conflict` (`2026.1.*` on GitHub Packages).
+PackageId: `Novolis.Geopolitics.Conflict` (`2027.0.*` on GitHub Packages).
 
 ## Install
 

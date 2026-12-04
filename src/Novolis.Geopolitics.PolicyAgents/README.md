@@ -16,7 +16,7 @@ the only settlement authority.
 
 Depends on Core and Diplomacy.
 
-PackageId: `Novolis.Geopolitics.PolicyAgents` (`2026.1.*` on GitHub Packages).
+PackageId: `Novolis.Geopolitics.PolicyAgents` (`2027.0.*` on GitHub Packages).
 
 ## Install
 

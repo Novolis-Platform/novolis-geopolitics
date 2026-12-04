@@ -18,7 +18,7 @@ Treaty and supranational-organization lifecycle over a `WorldState` from
 Depends only on Core. `TreatyEffects.RunMonth` writes into `WorldTelemetry` (Core); it does not
 mutate `CivicState` directly.
 
-PackageId: `Novolis.Geopolitics.Diplomacy` (`2026.1.*` on GitHub Packages).
+PackageId: `Novolis.Geopolitics.Diplomacy` (`2027.0.*` on GitHub Packages).
 
 ## Install
 

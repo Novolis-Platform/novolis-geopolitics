@@ -14,7 +14,7 @@ world market for the remainder, and feeds shortage/surplus back into `Stability`
 
 Depends only on Core. Writes volumes and shortage counts into `WorldTelemetry`.
 
-PackageId: `Novolis.Geopolitics.Trade` (`2026.1.*` on GitHub Packages).
+PackageId: `Novolis.Geopolitics.Trade` (`2027.0.*` on GitHub Packages).
 
 ## Install
 

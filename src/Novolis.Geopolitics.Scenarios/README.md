@@ -20,7 +20,7 @@ dataset. See [docs/seed-attribution.md](../../docs/seed-attribution.md).
 
 Depends on Core and Diplomacy (`InstitutionSeeder` calls `DiplomaticInstruments.CreateOrg`).
 
-PackageId: `Novolis.Geopolitics.Scenarios` (`2026.1.*` on GitHub Packages).
+PackageId: `Novolis.Geopolitics.Scenarios` (`2027.0.*` on GitHub Packages).
 
 ## Install
 

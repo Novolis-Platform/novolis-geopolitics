@@ -8,7 +8,7 @@
 
 Fundamental world model + civic/fiscal period engine for full-world geopolitics.
 
-PackageId: `Novolis.Geopolitics.Core` (`2026.1.*` on GitHub Packages after first publish).
+PackageId: `Novolis.Geopolitics.Core` (`2027.0.*` on GitHub Packages after first publish).
 
 ## In boundary
 
