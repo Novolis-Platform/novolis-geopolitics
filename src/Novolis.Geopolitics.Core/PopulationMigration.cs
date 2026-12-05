@@ -19,63 +19,152 @@ public static class PopulationMigration
         ArgumentNullException.ThrowIfNull(telemetry);
 
         var netByPolity = world.Polities.ToDictionary(p => p.Id, _ => 0.0);
+        var pops = world.Provinces.ToDictionary(p => p.Id, p => p.Population);
+        var flow = RunProvinceFlows(world, pops, netByPolity);
+        ApplyPolitySettlement(world, netByPolity);
+
+        telemetry.PopulationMigrated += flow.Migrated;
+        telemetry.RefugeesDisplaced += flow.Displaced;
+    }
+
+    private readonly record struct MigrationFlowTotals(double Migrated, double Displaced);
+
+    private static MigrationFlowTotals RunProvinceFlows(
+        WorldState world,
+        IReadOnlyDictionary<ProvinceId, double> pops,
+        Dictionary<PolityId, double> netByPolity)
+    {
         var migrated = 0.0;
         var displaced = 0.0;
-
-        // Snapshot populations for stable scoring
-        var pops = world.Provinces.ToDictionary(p => p.Id, p => p.Population);
-
         foreach (var origin in world.Provinces)
         {
-            if (pops[origin.Id] < 100)
-                continue;
-
-            var originPolity = world.Polity(origin.OwnerId);
-            var push = OriginPush(world, origin, originPolity);
-            if (push < 0.08)
-                continue;
-
-            var candidates = DestinationCandidates(world, origin);
-            if (candidates.Count == 0)
-                continue;
-
-            var outflow = pops[origin.Id] * MaxOutflowShare * Math.Clamp(push, 0, 1);
-            if (outflow < 1)
-                continue;
-
-            var pullSum = candidates.Sum(c => c.Pull);
-            if (pullSum <= 1e-9)
-                continue;
-
-            var left = outflow;
-            foreach (var (dest, pull) in candidates)
-            {
-                var share = pull / pullSum;
-                var move = outflow * share;
-                if (move < 0.5)
-                    continue;
-                move = Math.Min(move, left);
-                origin.Population = Math.Max(0, origin.Population - move);
-                dest.Population += move;
-                left -= move;
-                migrated += move;
-
-                netByPolity[origin.OwnerId] = netByPolity.GetValueOrDefault(origin.OwnerId) - move;
-                netByPolity[dest.OwnerId] = netByPolity.GetValueOrDefault(dest.OwnerId) + move;
-
-                if (origin.OwnerId != origin.HomePolityId || world.AreAtWar(origin.OwnerId, dest.OwnerId))
-                    displaced += move;
-            }
+            var slice = MigrateFromOrigin(world, origin, pops, netByPolity);
+            migrated += slice.Migrated;
+            displaced += slice.Displaced;
         }
 
+        return new MigrationFlowTotals(migrated, displaced);
+    }
+
+    private static MigrationFlowTotals MigrateFromOrigin(
+        WorldState world,
+        Province origin,
+        IReadOnlyDictionary<ProvinceId, double> pops,
+        Dictionary<PolityId, double> netByPolity)
+    {
+        if (pops[origin.Id] < 100)
+            return default;
+
+        var originPolity = world.Polity(origin.OwnerId);
+        var push = OriginPush(world, origin, originPolity);
+        if (push < 0.08)
+            return default;
+
+        var candidates = DestinationCandidates(world, origin);
+        if (candidates.Count == 0)
+            return default;
+
+        var outflow = pops[origin.Id] * MaxOutflowShare * Math.Clamp(push, 0, 1);
+        if (outflow < 1)
+            return default;
+
+        var pullSum = candidates.Sum(c => c.Pull);
+        if (pullSum <= 1e-9)
+            return default;
+
+        return DistributeOutflow(world, origin, candidates, outflow, pullSum, netByPolity);
+    }
+
+    private static MigrationFlowTotals DistributeOutflow(
+        WorldState world,
+        Province origin,
+        List<(Province Dest, double Pull)> candidates,
+        double outflow,
+        double pullSum,
+        Dictionary<PolityId, double> netByPolity)
+    {
+        var migrated = 0.0;
+        var displaced = 0.0;
+        var left = outflow;
+        foreach (var (dest, pull) in candidates)
+        {
+            var slice = TryMoveAlongPull(world, origin, dest, pull, outflow, pullSum, ref left, netByPolity);
+            migrated += slice.Migrated;
+            displaced += slice.Displaced;
+        }
+
+        return new MigrationFlowTotals(migrated, displaced);
+    }
+
+    private static MigrationFlowTotals TryMoveAlongPull(
+        WorldState world,
+        Province origin,
+        Province dest,
+        double pull,
+        double outflow,
+        double pullSum,
+        ref double left,
+        Dictionary<PolityId, double> netByPolity)
+    {
+        var move = ComputeMoveAmount(outflow, pull, pullSum, left);
+        if (move < 0.5)
+            return default;
+
+        ShiftPopulation(origin, dest, move);
+        left -= move;
+        RecordNetMigration(netByPolity, origin, dest, move);
+        var displaced = CountAsDisplaced(world, origin, dest, move);
+        return new MigrationFlowTotals(move, displaced);
+    }
+
+    private static void ShiftPopulation(Province origin, Province dest, double move)
+    {
+        ReduceOriginPopulation(origin, move);
+        IncreaseDestPopulation(dest, move);
+    }
+
+    private static void ReduceOriginPopulation(Province origin, double move)
+    {
+        origin.Population = Math.Max(0, origin.Population - move);
+    }
+
+    private static void IncreaseDestPopulation(Province dest, double move)
+    {
+        dest.Population += move;
+    }
+
+    private static double ComputeMoveAmount(double outflow, double pull, double pullSum, double left)
+    {
+        var share = pull / pullSum;
+        var move = outflow * share;
+        return Math.Min(move, left);
+    }
+
+    private static void RecordNetMigration(
+        Dictionary<PolityId, double> netByPolity,
+        Province origin,
+        Province dest,
+        double move)
+    {
+        netByPolity[origin.OwnerId] = netByPolity.GetValueOrDefault(origin.OwnerId) - move;
+        netByPolity[dest.OwnerId] = netByPolity.GetValueOrDefault(dest.OwnerId) + move;
+    }
+
+    private static double CountAsDisplaced(WorldState world, Province origin, Province dest, double move)
+    {
+        if (origin.OwnerId != origin.HomePolityId || world.AreAtWar(origin.OwnerId, dest.OwnerId))
+            return move;
+
+        return 0;
+    }
+
+    private static void ApplyPolitySettlement(WorldState world, Dictionary<PolityId, double> netByPolity)
+    {
         foreach (var polity in world.Polities)
         {
             polity.Civic.LastNetMigration = netByPolity.GetValueOrDefault(polity.Id);
             SoftBlendGdp(world, polity);
         }
-
-        telemetry.PopulationMigrated += migrated;
-        telemetry.RefugeesDisplaced += displaced;
     }
 
     static double OriginPush(WorldState world, Province origin, Polity polity)

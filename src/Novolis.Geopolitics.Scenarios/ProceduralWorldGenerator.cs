@@ -8,7 +8,7 @@ namespace Novolis.Geopolitics.Scenarios;
 /// </summary>
 public static class ProceduralWorldGenerator
 {
-    private static readonly string[] Continents =
+    internal static readonly string[] Continents =
     [
         "Aurora", "Boreal", "Cinder", "Delta", "Ember", "Frost", "Gale", "Haven",
     ];
@@ -37,176 +37,18 @@ public static class ProceduralWorldGenerator
 
         var politiesPerContinent = TargetPolities / Continents.Length;
         var remainder = TargetPolities % Continents.Length;
-        var polityId = 0;
-        var provinceId = 0;
-
-        // Contiguous province id ranges per continent for bridge wiring.
+        var counters = new ProceduralWorldGeneratorBuild.GenerationCounters();
         var continentProvinceRanges = new List<(int Start, int End)>();
 
         for (var c = 0; c < Continents.Length; c++)
         {
-            var continent = Continents[c];
             var count = politiesPerContinent + (c < remainder ? 1 : 0);
-            var continentStartProvince = provinceId;
-
-            // Lay polities in a roughly square grid for neighbor discovery.
-            var cols = (int)Math.Ceiling(Math.Sqrt(count));
-            var rows = (int)Math.Ceiling(count / (double)cols);
-            var cellPolities = new PolityId?[rows, cols];
-            var cellProvinceLists = new List<ProvinceId>[rows, cols];
-
-            for (var i = 0; i < count; i++)
-            {
-                var row = i / cols;
-                var col = i % cols;
-                var name = MakeName(rng, polityId);
-                var gdp = 40_000 + rng.NextDouble() * 960_000;
-                var coastalBias = row == 0 || row == rows - 1 || col == 0 || col == cols - 1;
-                var tech = 0.8 + rng.NextDouble() * 1.4;
-                var land = 80 + rng.NextDouble() * 420;
-                var air = 20 + rng.NextDouble() * 180;
-                var naval = coastalBias ? 40 + rng.NextDouble() * 220 : 5 + rng.NextDouble() * 40;
-
-                var gov = GovernmentRules.Roll(rng);
-                var tax = 0.15 + rng.NextDouble() * 0.2;
-                var milShare = 0.18 + rng.NextDouble() * 0.25;
-                var polity = new Polity
-                {
-                    Id = new PolityId(polityId),
-                    Name = name,
-                    Continent = continent,
-                    Government = gov,
-                    Gdp = gdp,
-                    Treasury = gdp * (0.08 + rng.NextDouble() * 0.12),
-                    TaxRate = tax,
-                    MilitaryBudgetShare = milShare,
-                    Stability = 0.45 + rng.NextDouble() * 0.5,
-                    TechLevel = tech,
-                    Military = new MilitaryForce { Land = land, Air = air, Naval = naval },
-                    Policy =
-                    {
-                        HouseholdTaxRate = tax,
-                        MilitaryShare = milShare,
-                        TransferShare = 0.15 + rng.NextDouble() * 0.25,
-                        InfrastructureShare = 0.35 + rng.NextDouble() * 0.3,
-                        PropagandaShare = 0.1 + rng.NextDouble() * 0.25,
-                    },
-                    Civic =
-                    {
-                        Legitimacy = 0.4 + rng.NextDouble() * 0.45,
-                        Approval = 0.35 + rng.NextDouble() * 0.45,
-                        Corruption = 0.05 + rng.NextDouble() * 0.35,
-                        HumanDevelopment = 0.35 + rng.NextDouble() * 0.5,
-                    },
-                };
-                world.Polities.Add(polity);
-                cellPolities[row, col] = polity.Id;
-
-                var provinceCount = rng.Next(ProvincesPerPolityMin, ProvincesPerPolityMax + 1);
-                var local = new List<ProvinceId>(provinceCount);
-                for (var p = 0; p < provinceCount; p++)
-                {
-                    var coastal = coastalBias && (p == 0 || rng.NextDouble() < 0.45);
-                    var pr = new Province
-                    {
-                        Id = new ProvinceId(provinceId),
-                        Name = $"{name}-{p + 1}",
-                        OwnerId = polity.Id,
-                        HomePolityId = polity.Id,
-                        Population = 200_000 + rng.NextDouble() * 4_800_000,
-                        Wealth = gdp / provinceCount * (0.7 + rng.NextDouble() * 0.6),
-                        Coastal = coastal,
-                        ResourceWeights = RollResourceWeights(rng, coastal, c),
-                    };
-                    world.Provinces.Add(pr);
-                    local.Add(pr.Id);
-                    provinceId++;
-                }
-
-                // Ring adjacency inside polity.
-                for (var p = 0; p < local.Count; p++)
-                {
-                    var next = local[(p + 1) % local.Count];
-                    Link(world, local[p], next);
-                    if (local.Count > 3 && p + 2 < local.Count)
-                    {
-                        Link(world, local[p], local[p + 2]);
-                    }
-                }
-
-                cellProvinceLists[row, col] = local;
-                polityId++;
-            }
-
-            // Cross-polity borders from grid neighbors.
-            for (var row = 0; row < rows; row++)
-            {
-                for (var col = 0; col < cols; col++)
-                {
-                    if (cellPolities[row, col] is null)
-                    {
-                        continue;
-                    }
-
-                    var here = cellProvinceLists[row, col]!;
-                    TryBridgeCells(world, rng, here, cellProvinceLists, row, col + 1, rows, cols);
-                    TryBridgeCells(world, rng, here, cellProvinceLists, row + 1, col, rows, cols);
-                }
-            }
-
-            continentProvinceRanges.Add((continentStartProvince, provinceId));
+            continentProvinceRanges.Add(
+                ProceduralWorldGeneratorBuild.PopulateContinent(world, rng, Continents[c], count, counters));
         }
 
-        // Land bridges between sequential continents (and wrap last→first lightly).
-        for (var c = 0; c < continentProvinceRanges.Count; c++)
-        {
-            var next = (c + 1) % continentProvinceRanges.Count;
-            var (a0, a1) = continentProvinceRanges[c];
-            var (b0, b1) = continentProvinceRanges[next];
-            if (a1 <= a0 || b1 <= b0)
-            {
-                continue;
-            }
-
-            var bridges = c == continentProvinceRanges.Count - 1 ? 2 : 4;
-            for (var i = 0; i < bridges; i++)
-            {
-                var pa = new ProvinceId(rng.Next(a0, a1));
-                var pb = new ProvinceId(rng.Next(b0, b1));
-                Link(world, pa, pb);
-                world.Provinces[pa.Value].Coastal = true;
-                world.Provinces[pb.Value].Coastal = true;
-            }
-        }
-
-        // Neighbor relations: friendly if same continent, cooler across water.
-        for (var i = 0; i < world.Polities.Count; i++)
-        {
-            for (var j = i + 1; j < world.Polities.Count; j++)
-            {
-                var a = world.Polities[i];
-                var b = world.Polities[j];
-                var shareBorder = SharesBorder(world, a.Id, b.Id);
-                double score;
-                if (a.Continent == b.Continent)
-                {
-                    score = shareBorder ? 10 + rng.NextDouble() * 40 : -5 + rng.NextDouble() * 25;
-                }
-                else
-                {
-                    score = shareBorder ? -10 + rng.NextDouble() * 20 : -30 + rng.NextDouble() * 35;
-                }
-
-                // Great-power rivalry: top GDP pairs slightly colder.
-                if (a.Gdp > 700_000 && b.Gdp > 700_000)
-                {
-                    score -= 15;
-                }
-
-                world.Relations.Set(a.Id, b.Id, score);
-            }
-        }
-
+        ProceduralWorldGeneratorBuild.LinkContinentBridges(world, rng, continentProvinceRanges);
+        ProceduralWorldGeneratorBuild.SeedNeighborRelations(world, rng);
         return world;
     }
 
@@ -216,7 +58,7 @@ public static class ProceduralWorldGenerator
         return WorldSeedLoader.FromWorldState(world, attribution);
     }
 
-    private static void TryBridgeCells(
+    internal static void TryBridgeCells(
         WorldState world,
         Random rng,
         List<ProvinceId> here,
@@ -244,7 +86,7 @@ public static class ProceduralWorldGenerator
         }
     }
 
-    private static void Link(WorldState world, ProvinceId a, ProvinceId b)
+    internal static void Link(WorldState world, ProvinceId a, ProvinceId b)
     {
         if (a == b)
         {
@@ -264,7 +106,7 @@ public static class ProceduralWorldGenerator
         }
     }
 
-    private static bool SharesBorder(WorldState world, PolityId a, PolityId b)
+    internal static bool SharesBorder(WorldState world, PolityId a, PolityId b)
     {
         foreach (var pr in world.Provinces)
         {
@@ -285,7 +127,7 @@ public static class ProceduralWorldGenerator
         return false;
     }
 
-    private static string MakeName(Random rng, int id)
+    internal static string MakeName(Random rng, int id)
     {
         var name = Prefixes[rng.Next(Prefixes.Length)] + Suffixes[rng.Next(Suffixes.Length)];
         // Ensure uniqueness-ish with id salt when collisions happen in practice.
@@ -298,7 +140,7 @@ public static class ProceduralWorldGenerator
     }
 
     /// <summary>Continent-biased resource mix (fiction; not real Earth geology).</summary>
-    private static ResourceVector RollResourceWeights(Random rng, bool coastal, int continentIndex)
+    internal static ResourceVector RollResourceWeights(Random rng, bool coastal, int continentIndex)
     {
         var raw = new double[ResourceKinds.Count];
         for (var i = 0; i < raw.Length; i++)

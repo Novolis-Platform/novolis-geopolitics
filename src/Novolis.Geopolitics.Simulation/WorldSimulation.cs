@@ -49,7 +49,7 @@ public sealed class WorldSimulation
         World.Day++;
 
         ExpireTreaties();
-        DriftRelations();
+        WorldSimulationRelations.Drift(World, _rng);
         ResolveWarFronts();
 
         if (World.Day % WorldState.DaysPerMonth == 0)
@@ -80,52 +80,6 @@ public sealed class WorldSimulation
                     World.AddEvent(GeoEventKind.AllianceBroken, $"Alliance expired: {t.Name}");
                 }
             }
-        }
-    }
-
-    private void DriftRelations()
-    {
-        foreach (var war in World.ActiveWars)
-        {
-            World.Relations.Adjust(war.Attacker, war.Defender, -0.15);
-        }
-
-        if (World.Day % 7 != 0)
-        {
-            return;
-        }
-
-        var n = World.Polities.Count;
-        var samples = Math.Min(400, n * 2);
-        for (var s = 0; s < samples; s++)
-        {
-            var a = new PolityId(_rng.Next(n));
-            var b = new PolityId(_rng.Next(n));
-            if (a == b || World.AreAtWar(a, b))
-            {
-                continue;
-            }
-
-            var score = World.Relations.Get(a, b);
-            var pull = -score * 0.01;
-            var noise = (_rng.NextDouble() - 0.5) * 0.8;
-            if (World.AreAllied(a, b))
-            {
-                pull += 0.2;
-            }
-
-            if (World.HaveTreaty(a, b, TreatyKind.EconomicPartnership)
-                || World.HaveTreaty(a, b, TreatyKind.CommonMarket))
-            {
-                pull += 0.12;
-            }
-
-            if (World.AreEmbargoed(a, b))
-            {
-                pull -= 0.15;
-            }
-
-            World.Relations.Adjust(a, b, pull + noise);
         }
     }
 

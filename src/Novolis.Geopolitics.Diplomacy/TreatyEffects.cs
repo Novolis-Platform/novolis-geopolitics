@@ -7,10 +7,10 @@ public static class TreatyEffects
 {
     public static void RunMonth(WorldState world, WorldTelemetry telemetry)
     {
-        ApplyEconomicPartnerships(world, telemetry);
-        ApplyResearchPartnerships(world);
+        TreatyEffectsPartnerships.ApplyEconomicPartnerships(world, telemetry);
+        TreatyEffectsPartnerships.ApplyResearchPartnerships(world);
         ApplyCulturalExchanges(world);
-        ApplyEconomicAid(world, telemetry);
+        TreatyEffectsAid.ApplyEconomicAid(world, telemetry);
         ApplyAllianceRelationFloor(world);
         ApplyForumDrift(world);
     }
@@ -49,92 +49,6 @@ public static class TreatyEffects
                 {
                     world.Relations.Adjust(members[i], members[j], 0.03);
                 }
-            }
-        }
-    }
-
-    private static void ApplyEconomicPartnerships(WorldState world, WorldTelemetry telemetry)
-    {
-        foreach (var ep in world.ActiveTreaties(TreatyKind.EconomicPartnership))
-        {
-            var members = ep.Members.ToList();
-            if (members.Count < 2)
-            {
-                continue;
-            }
-
-            var totalGdp = members.Sum(m => world.Polity(m).Gdp);
-            if (totalGdp <= 0)
-            {
-                continue;
-            }
-
-            foreach (var id in members)
-            {
-                var p = world.Polity(id);
-                // Small production bonus scaled by partners' relative size (cap ~0.1%/month).
-                var partnerShare = (totalGdp - p.Gdp) / totalGdp;
-                var boost = 0.001 * Math.Min(1.0, partnerShare * 2.0);
-                var delta = p.Gdp * boost / 12.0;
-                p.Gdp += delta;
-                telemetry.EconomicPartnershipGdpBoost += delta;
-            }
-        }
-    }
-
-    private static void ApplyResearchPartnerships(WorldState world)
-    {
-        foreach (var rp in world.ActiveTreaties(TreatyKind.ResearchPartnership))
-        {
-            var members = rp.Members.ToList();
-            if (members.Count < 2)
-            {
-                continue;
-            }
-
-            var maxTech = members.Max(m => world.Polity(m).TechLevel);
-            foreach (var id in members)
-            {
-                var p = world.Polity(id);
-                var gap = Math.Max(0, maxTech - p.TechLevel);
-                p.TechProgress += 2.0 + gap * 4.0;
-            }
-        }
-    }
-
-    private static void ApplyEconomicAid(WorldState world, WorldTelemetry telemetry)
-    {
-        foreach (var aid in world.ActiveTreaties(TreatyKind.EconomicAid))
-        {
-            foreach (var donorId in aid.SideA)
-            {
-                var donor = world.Polity(donorId);
-                var monthlyBudget = donor.Gdp * donor.TaxRate / 12.0;
-                var pledge = monthlyBudget * 0.01; // 1% of monthly budget expenses
-                if (pledge <= 0 || donor.Treasury < pledge)
-                {
-                    continue;
-                }
-
-                var recipients = aid.SideB.ToList();
-                if (recipients.Count == 0)
-                {
-                    continue;
-                }
-
-                var each = pledge / recipients.Count;
-                donor.Treasury -= pledge;
-                foreach (var r in recipients)
-                {
-                    var recipient = world.Polity(r);
-                    recipient.Treasury += each;
-                    // Aid softens domestic pressure (CivicEngine settles next month).
-                    recipient.Civic.Approval = Math.Min(1, recipient.Civic.Approval + 0.002);
-                    recipient.Civic.HumanDevelopment = Math.Min(2, recipient.Civic.HumanDevelopment + 0.001);
-                    world.Relations.Adjust(donorId, r, 0.5);
-                }
-
-                telemetry.EconomicAidTransferred += pledge;
             }
         }
     }

@@ -48,16 +48,29 @@ public static class CivicEngine
 
         var outcome = CivicsEngine.ApplyPeriod(nation, period);
         CopyBack(polity, nation);
+        ApplyMigrationSignals(polity, outcome);
+        ApplyForceDomainGrowth(polity, outcome);
+        SyncPolicyMirrors(polity);
+    }
+
+    private static void ApplyMigrationSignals(Polity polity, PeriodOutcome outcome)
+    {
         polity.Civic.EmigrationPressure = outcome.EmigrationPressure;
         polity.Civic.ImmigrationAttractiveness = outcome.ImmigrationAttractiveness;
+    }
 
+    private static void ApplyForceDomainGrowth(Polity polity, PeriodOutcome outcome)
+    {
         var upkeepFactor = CivicsGovRules.MilitaryUpkeepFactor((CivicsGov)(int)polity.Government);
         var demand = outcome.ForceCapabilityDemand;
         polity.Military.Land += demand * 0.55;
         polity.Military.Air += demand * 0.25;
         polity.Military.Naval += demand * 0.20;
         polity.Military.Scale(1.0 - 0.008 * upkeepFactor);
+    }
 
+    private static void SyncPolicyMirrors(Polity polity)
+    {
         polity.TaxRate = Math.Clamp(polity.Policy.HouseholdTaxRate, 0, 0.6);
         polity.MilitaryBudgetShare = Math.Clamp(polity.Policy.MilitaryShare, 0, 0.7);
     }
@@ -103,12 +116,21 @@ public static class CivicEngine
 
     private static void CopyBack(Polity polity, NationState nation)
     {
+        CopyBackMacro(polity, nation);
+        CopyBackCivicLedger(polity, nation);
+    }
+
+    private static void CopyBackMacro(Polity polity, NationState nation)
+    {
         polity.Gdp = nation.Gdp;
         polity.Treasury = nation.Treasury;
         polity.Stability = nation.Stability;
         polity.TechLevel = nation.TechnologyStock;
         polity.TechProgress = nation.TechnologyProgress;
+    }
 
+    private static void CopyBackCivicLedger(Polity polity, NationState nation)
+    {
         polity.Civic.Legitimacy = nation.Civic.Legitimacy;
         polity.Civic.Approval = nation.Civic.Approval;
         polity.Civic.Corruption = nation.Civic.Corruption;
